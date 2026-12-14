@@ -37,6 +37,10 @@ body {
   min-height: 100dvh;
 }
 
+html {
+  scrollbar-gutter: stable;
+}
+
 body {
   color: var(--fg);
   padding:
@@ -157,7 +161,11 @@ section {
 }
 
 .drop-zone {
-  padding: 26px 14px;
+  min-height: 148px;
+  padding: 24px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   text-align: center;
   font-size: 0.95rem;
   color: var(--muted);
@@ -168,6 +176,13 @@ section {
   user-select: none;
   touch-action: manipulation;
   transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.drop-zone small {
+  display: block;
+  margin-top: 5px;
+  font-size: 0.8rem;
+  color: var(--muted);
 }
 
 .drop-zone:hover,
@@ -307,9 +322,39 @@ details {
 summary {
   cursor: pointer;
   font-weight: 500;
-  min-height: 32px;
+  min-height: 44px;
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  color: var(--fg);
+  list-style: none;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+summary::after {
+  width: 8px;
+  height: 8px;
+  margin: 0 3px 4px 12px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  content: '';
+  flex: 0 0 auto;
+  transform: rotate(45deg);
+  transition: transform 0.15s ease;
+}
+
+details[open] > summary::after {
+  margin-bottom: 0;
+  transform: rotate(225deg);
+}
+
+summary:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--link) 65%, transparent);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
 .settings-fields {
@@ -317,6 +362,7 @@ summary {
   flex-direction: column;
   gap: 8px;
   margin-top: 8px;
+  min-width: 0;
 }
 
 .settings-fields label {
@@ -345,7 +391,8 @@ summary {
   }
 
   .drop-zone {
-    padding: 22px 12px;
+    min-height: 132px;
+    padding: 20px 12px;
   }
 
   .row button,

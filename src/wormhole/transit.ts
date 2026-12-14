@@ -3,7 +3,6 @@ import { xsalsa20poly1305 } from '@noble/ciphers/salsa';
 import {
   bytesToHex,
   bytesToUtf8,
-  concatBytes,
   deriveKey,
   randomBytes,
   utf8ToBytes,
@@ -19,6 +18,166 @@ export const DEFAULT_TRANSIT_TCP_HINT = {
 const BUG339_APPID = 'lothar.com/wormhole/text-or-file-xfer';
 const CHUNK_SIZE = 64 * 1024;
 const NONCE_SIZE = 24;
+const AUTH_TAG_SIZE = 16;
+const RECORD_HEADER_SIZE = 4;
+
+export const MAX_FILE_SIZE_BYTES = 512 * 1024 * 1024;
+export const MAX_TRANSIT_RECORD_SIZE_BYTES = 1024 * 1024;
+export const MAX_TRANSIT_BUFFER_SIZE_BYTES = MAX_TRANSIT_RECORD_SIZE_BYTES * 2 + 1024;
+export const MAX_TRANSIT_RECORD_QUEUE_BYTES = 2 * 1024 * 1024;
+export const MAX_TRANSIT_RECORD_QUEUE_RECORDS = 4096;
+
+export function validateFileSize(size: number): void {
+  if (!Number.isSafeInteger(size) || size < 0) {
+    throw new Error('Invalid file size.');
+  }
+  if (size > MAX_FILE_SIZE_BYTES) {
+    throw new Error('File size exceeds the 512 MiB maximum.');
+  }
+}
+
+export function validateTransitRecordLength(recordLength: number): void {
+  const minimumLength = NONCE_SIZE + AUTH_TAG_SIZE;
+  if (
+    !Number.isSafeInteger(recordLength) ||
+    recordLength < minimumLength ||
+    recordLength > MAX_TRANSIT_RECORD_SIZE_BYTES
+  ) {
+    throw new Error(
+      `Invalid transit record length (${recordLength} bytes); expected ${minimumLength}–${MAX_TRANSIT_RECORD_SIZE_BYTES} bytes.`,
+    );
+  }
+}
+
+/**
+ * Buffers a bounded amount of transit data with amortized-linear appends.
+ * The limit must accommodate any single record plus its four-byte header.
+ */
+export class BoundedByteBuffer {
+  private storage = new Uint8Array(0);
+  private start = 0;
+  private end = 0;
+  private readonly maxBytes: number;
+
+  constructor(maxBytes: number) {
+    if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) {
+      throw new Error('Buffer limit must be a positive safe integer.');
+    }
+    this.maxBytes = maxBytes;
+  }
+
+  get length(): number {
+    return this.end - this.start;
+  }
+
+  append(chunk: Uint8Array): void {
+    const buffered = this.length;
+    if (chunk.length > this.maxBytes - buffered) {
+      throw new Error(`Transit input buffer exceeded its ${this.maxBytes}-byte limit.`);
+    }
+    if (chunk.length === 0) return;
+
+    const required = buffered + chunk.length;
+    if (this.storage.length - this.end < chunk.length) {
+      if (this.storage.length - buffered >= chunk.length) {
+        this.storage.copyWithin(0, this.start, this.end);
+        this.start = 0;
+        this.end = buffered;
+      } else {
+        let capacity = Math.min(this.maxBytes, Math.max(16, this.storage.length));
+        while (capacity < required) {
+          capacity = Math.min(this.maxBytes, Math.max(required, capacity * 2));
+        }
+        const next = new Uint8Array(capacity);
+        next.set(this.storage.subarray(this.start, this.end));
+        this.storage = next;
+        this.start = 0;
+        this.end = buffered;
+      }
+    }
+
+    this.storage.set(chunk, this.end);
+    this.end += chunk.length;
+  }
+
+  peek(length: number): Uint8Array | null {
+    if (!Number.isSafeInteger(length) || length < 0) {
+      throw new RangeError('Peek length must be a non-negative safe integer.');
+    }
+    if (this.length < length) return null;
+    return this.storage.subarray(this.start, this.start + length);
+  }
+
+  consume(length: number): Uint8Array {
+    if (!Number.isSafeInteger(length) || length < 0 || this.length < length) {
+      throw new RangeError('Cannot consume more bytes than are buffered.');
+    }
+
+    const result = this.storage.slice(this.start, this.start + length);
+    this.start += length;
+    if (this.start === this.end) {
+      this.start = 0;
+      this.end = 0;
+    } else if (this.start > this.storage.length / 2) {
+      this.storage.copyWithin(0, this.start, this.end);
+      this.end -= this.start;
+      this.start = 0;
+    }
+    return result;
+  }
+}
+
+export class BoundedRecordQueue {
+  private records: Uint8Array[] = [];
+  private queuedBytes = 0;
+  private readonly maxBytes: number;
+  private readonly maxRecords: number;
+
+  constructor(maxBytes: number, maxRecords: number) {
+    if (
+      !Number.isSafeInteger(maxBytes) ||
+      maxBytes <= 0 ||
+      !Number.isSafeInteger(maxRecords) ||
+      maxRecords <= 0
+    ) {
+      throw new Error('Queue limits must be positive safe integers.');
+    }
+    this.maxBytes = maxBytes;
+    this.maxRecords = maxRecords;
+  }
+
+  get length(): number {
+    return this.records.length;
+  }
+
+  get byteLength(): number {
+    return this.queuedBytes;
+  }
+
+  push(record: Uint8Array): void {
+    if (
+      this.records.length >= this.maxRecords ||
+      record.length > this.maxBytes - this.queuedBytes
+    ) {
+      throw new Error(
+        `Transit record queue exceeded its ${this.maxBytes}-byte or ${this.maxRecords}-record limit.`,
+      );
+    }
+    this.records.push(record);
+    this.queuedBytes += record.length;
+  }
+
+  shift(): Uint8Array | undefined {
+    const record = this.records.shift();
+    if (record) this.queuedBytes -= record.length;
+    return record;
+  }
+
+  clear(): void {
+    this.records = [];
+    this.queuedBytes = 0;
+  }
+}
 
 export function deriveTransitKey(wormholeKey: Uint8Array): Uint8Array {
   return deriveKey(wormholeKey, utf8ToBytes(`${BUG339_APPID}/transit-key`), 32);
@@ -95,11 +254,14 @@ export class TransitConnection {
   private readonly sendHandshake: Uint8Array;
   private readonly relayHandshake: Uint8Array;
 
-  private buf: Uint8Array = new Uint8Array(0);
+  private readonly buffer = new BoundedByteBuffer(MAX_TRANSIT_BUFFER_SIZE_BYTES);
   private state: 'relay' | 'handshake' | 'go' | 'records' | 'closed' = 'relay';
   private sendNonce = 0n;
   private receiveNonce = 0n;
-  private recordQueue: Uint8Array[] = [];
+  private readonly recordQueue = new BoundedRecordQueue(
+    MAX_TRANSIT_RECORD_QUEUE_BYTES,
+    MAX_TRANSIT_RECORD_QUEUE_RECORDS,
+  );
   private recordWaiters: Array<{
     resolve: (rec: Uint8Array) => void;
     reject: (err: Error) => void;
@@ -162,6 +324,7 @@ export class TransitConnection {
     if (this.state === 'closed') return;
     this.state = 'closed';
     this.closedError = err;
+    this.recordQueue.clear();
     this.readyReject(err);
     while (this.recordWaiters.length > 0) {
       this.recordWaiters.shift()!.reject(err);
@@ -174,29 +337,56 @@ export class TransitConnection {
   }
 
   private onData(chunk: Uint8Array): void {
-    this.buf = this.buf.length === 0 ? chunk : concatBytes(this.buf, chunk);
+    let offset = 0;
+    while (offset < chunk.length) {
+      if (this.state === 'closed') return;
+      const available = MAX_TRANSIT_BUFFER_SIZE_BYTES - this.buffer.length;
+      if (available === 0) {
+        const bufferedBeforeProcessing = this.buffer.length;
+        if (!this.processBufferedData()) return;
+        if (this.buffer.length === bufferedBeforeProcessing) {
+          this.fail(new Error('Transit input buffer is full and cannot make progress.'));
+          return;
+        }
+        continue;
+      }
 
+      const end = Math.min(offset + available, chunk.length);
+      try {
+        this.buffer.append(chunk.subarray(offset, end));
+      } catch (err) {
+        this.fail(err instanceof Error ? err : new Error(String(err)));
+        return;
+      }
+      offset = end;
+      if (!this.processBufferedData()) return;
+    }
+  }
+
+  private processBufferedData(): boolean {
     while (this.state !== 'closed') {
       if (this.state === 'relay') {
         const expectedOk = utf8ToBytes('ok\n');
-        if (this.buf.length < expectedOk.length) return;
-        if (!startsWithBytes(this.buf, expectedOk)) {
-          this.fail(new Error(`Unexpected transit relay response: ${bytesToUtf8(this.buf)}`));
-          return;
+        const response = this.buffer.peek(expectedOk.length);
+        if (!response) return true;
+        if (!startsWithBytes(response, expectedOk)) {
+          this.fail(new Error(`Unexpected transit relay response: ${bytesToUtf8(response)}`));
+          return false;
         }
-        this.buf = this.buf.subarray(expectedOk.length);
+        this.buffer.consume(expectedOk.length);
         this.state = 'handshake';
         this.ws.send(this.sendHandshake);
         continue;
       }
 
       if (this.state === 'handshake') {
-        if (this.buf.length < this.expectedHandshake.length) return;
-        if (!startsWithBytes(this.buf, this.expectedHandshake)) {
+        const handshake = this.buffer.peek(this.expectedHandshake.length);
+        if (!handshake) return true;
+        if (!startsWithBytes(handshake, this.expectedHandshake)) {
           this.fail(new Error('Transit peer handshake mismatch'));
-          return;
+          return false;
         }
-        this.buf = this.buf.subarray(this.expectedHandshake.length);
+        this.buffer.consume(this.expectedHandshake.length);
         if (this.isSender) {
           this.ws.send(utf8ToBytes('go\n'));
           this.state = 'records';
@@ -209,24 +399,32 @@ export class TransitConnection {
 
       if (this.state === 'go') {
         const expectedGo = utf8ToBytes('go\n');
-        if (this.buf.length < expectedGo.length) return;
-        if (!startsWithBytes(this.buf, expectedGo)) {
+        const go = this.buffer.peek(expectedGo.length);
+        if (!go) return true;
+        if (!startsWithBytes(go, expectedGo)) {
           this.fail(new Error('Expected transit go signal from sender'));
-          return;
+          return false;
         }
-        this.buf = this.buf.subarray(expectedGo.length);
+        this.buffer.consume(expectedGo.length);
         this.state = 'records';
         this.readyResolve();
         continue;
       }
 
       if (this.state === 'records') {
-        if (this.buf.length < 4) return;
-        const view = new DataView(this.buf.buffer, this.buf.byteOffset, this.buf.byteLength);
+        const header = this.buffer.peek(RECORD_HEADER_SIZE);
+        if (!header) return true;
+        const view = new DataView(header.buffer, header.byteOffset, header.byteLength);
         const recLen = view.getUint32(0, false);
-        if (this.buf.length < 4 + recLen) return;
-        const encrypted = this.buf.subarray(4, 4 + recLen);
-        this.buf = this.buf.subarray(4 + recLen);
+        try {
+          validateTransitRecordLength(recLen);
+        } catch (err) {
+          this.fail(err instanceof Error ? err : new Error(String(err)));
+          return false;
+        }
+        if (this.buffer.length < RECORD_HEADER_SIZE + recLen) return true;
+        this.buffer.consume(RECORD_HEADER_SIZE);
+        const encrypted = this.buffer.consume(recLen);
 
         try {
           const plaintext = this.decryptRecord(encrypted);
@@ -238,10 +436,11 @@ export class TransitConnection {
           }
         } catch (err) {
           this.fail(err instanceof Error ? err : new Error('Failed to decrypt transit record'));
-          return;
+          return false;
         }
       }
     }
+    return false;
   }
 
   private decryptRecord(encrypted: Uint8Array): Uint8Array {
@@ -273,9 +472,8 @@ export class TransitConnection {
   }
 
   receiveRecord(): Promise<Uint8Array> {
-    if (this.recordQueue.length > 0) {
-      return Promise.resolve(this.recordQueue.shift()!);
-    }
+    const queued = this.recordQueue.shift();
+    if (queued !== undefined) return Promise.resolve(queued);
     if (this.closedError) {
       return Promise.reject(this.closedError);
     }
@@ -288,6 +486,7 @@ export class TransitConnection {
     bytes: Uint8Array,
     onProgress?: (sent: number, total: number) => void,
   ): Promise<string> {
+    validateFileSize(bytes.length);
     const hasher = sha256.create();
     const total = bytes.length;
     let offset = 0;
@@ -324,6 +523,7 @@ export class TransitConnection {
     expectedSize: number,
     onProgress?: (received: number, total: number) => void,
   ): Promise<{ bytes: Uint8Array; sha256Hex: string }> {
+    validateFileSize(expectedSize);
     const out = new Uint8Array(expectedSize);
     const hasher = sha256.create();
     let received = 0;
@@ -345,6 +545,7 @@ export class TransitConnection {
   close(): void {
     if (this.state === 'closed') return;
     this.state = 'closed';
+    this.recordQueue.clear();
     try {
       this.ws.close(1000);
     } catch {

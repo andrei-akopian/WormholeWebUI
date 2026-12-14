@@ -16,6 +16,14 @@ npm run build
 npm run preview
 ```
 
+Run the local safety tests:
+
+```sh
+npm test
+```
+
+Transfers are limited to 512 MiB per file to keep browser memory use bounded.
+
 ## Configuration
 
 ### Host defaults (build-time)

@@ -12,6 +12,7 @@ import {
   receiveMessage,
   sendFile,
 } from './wormhole/client.ts';
+import { validateFileSize } from './wormhole/transit.ts';
 
 function $<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -183,6 +184,12 @@ clearFileBtn.addEventListener('click', () => {
 sendBtn.addEventListener('click', async () => {
   if (!selectedFile || sending) return;
   const fileToSend = selectedFile;
+  try {
+    validateFileSize(fileToSend.size);
+  } catch (err) {
+    setStatus(sendStatus, err instanceof Error ? err.message : 'Invalid file size.', true);
+    return;
+  }
 
   sending = true;
   sendCodeRow.hidden = true;

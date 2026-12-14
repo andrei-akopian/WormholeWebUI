@@ -15,6 +15,7 @@ import {
   TransitConnection,
   buildRelayHints,
   deriveTransitKey,
+  validateFileSize,
 } from './transit.ts';
 import { EVEN_WORDS, ODD_WORDS } from './wordlist.ts';
 
@@ -507,6 +508,13 @@ export function sendFile(
     };
 
     try {
+      validateFileSize(file.bytes.length);
+    } catch (err) {
+      finish(err instanceof Error ? err : new Error(String(err)));
+      return;
+    }
+
+    try {
       options.onStatus?.('Connecting to mailbox...');
       session = new MailboxSession(mailboxUrl, appId);
     } catch (err) {
@@ -824,6 +832,12 @@ export function receiveMessage(rawCode: string, options: WormholeOptions = {}): 
       const fileOffer = offer?.file as { filename?: string; filesize?: number } | undefined;
       if (fileOffer && typeof fileOffer.filename === 'string' && typeof fileOffer.filesize === 'number') {
         if (fileReceiveStarted) return;
+        try {
+          validateFileSize(fileOffer.filesize);
+        } catch (err) {
+          finish(err instanceof Error ? err : new Error(String(err)));
+          return;
+        }
         fileReceiveStarted = true;
         const { filename, filesize } = fileOffer;
         options.onStatus?.(`Accepting ${filename} (${filesize} bytes)...`);
