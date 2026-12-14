@@ -1,34 +1,145 @@
 :root {
   color-scheme: light dark;
-  font-family: system-ui, -apple-system, sans-serif;
-  line-height: 1.4;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  line-height: 1.45;
+  --fg: #14161f;
+  --muted: #4b5066;
+  --border: rgba(20, 22, 31, 0.2);
+  --surface: rgba(255, 255, 255, 0.8);
+  --btn-bg: rgba(20, 22, 31, 0.06);
+  --btn-bg-hover: rgba(20, 22, 31, 0.13);
+  --input-bg: rgba(255, 255, 255, 0.72);
+  --error: #c62828;
+  --link: #3949ab;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fg: #eef0f7;
+    --muted: #aeb4cc;
+    --border: rgba(238, 240, 247, 0.2);
+    --surface: rgba(14, 16, 28, 0.74);
+    --btn-bg: rgba(238, 240, 247, 0.09);
+    --btn-bg-hover: rgba(238, 240, 247, 0.17);
+    --input-bg: rgba(8, 10, 20, 0.55);
+    --error: #ff6b6b;
+    --link: #9fa8ff;
+  }
 }
 
 * {
   box-sizing: border-box;
 }
 
+html,
 body {
   margin: 0;
-  padding: 24px 16px;
+  min-height: 100dvh;
+}
+
+body {
+  color: var(--fg);
+  padding:
+    max(20px, env(safe-area-inset-top))
+    max(14px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom))
+    max(14px, env(safe-area-inset-left));
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+
+  /* Light wormhole tunnel gradient */
+  background-color: #eceffd;
+  background-image:
+    radial-gradient(circle at 50% 42%, #0d1024 0%, #1c2254 11%, rgba(67, 56, 202, 0.45) 23%, transparent 40%),
+    repeating-radial-gradient(
+      circle at 50% 42%,
+      rgba(79, 70, 229, 0.14) 0px,
+      rgba(79, 70, 229, 0.14) 2px,
+      transparent 2px,
+      transparent 22px
+    ),
+    conic-gradient(
+      from 20deg at 50% 42%,
+      #dce2ff,
+      #c5d8ff,
+      #dfd4ff,
+      #c3e2f5,
+      #dce2ff
+    );
+  background-attachment: fixed;
+}
+
+@media (prefers-color-scheme: dark) {
+  body {
+    /* Deep wormhole tunnel gradient */
+    background-color: #05060f;
+    background-image:
+      radial-gradient(circle at 50% 42%, #020308 0%, #090c22 10%, rgba(99, 102, 241, 0.45) 20%, rgba(14, 165, 233, 0.22) 32%, transparent 52%),
+      repeating-radial-gradient(
+        circle at 50% 42%,
+        rgba(129, 140, 248, 0.16) 0px,
+        rgba(129, 140, 248, 0.16) 1.5px,
+        transparent 1.5px,
+        transparent 24px
+      ),
+      conic-gradient(
+        from 200deg at 50% 42%,
+        #070a1c,
+        #16123b,
+        #091d36,
+        #1a1038,
+        #070a1c
+      );
+    background-attachment: fixed;
+  }
 }
 
 main {
-  max-width: 520px;
-  margin: 0 auto;
+  width: 100%;
+  max-width: 500px;
+  padding: 22px 20px;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.2);
+}
+
+header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 h1 {
   margin: 0;
-  font-size: 1.25rem;
-  font-weight: 600;
+  font-size: 1.35rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.about {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.about a {
+  color: var(--link);
+  text-decoration: none;
+}
+
+.about a:hover {
+  text-decoration: underline;
 }
 
 h2 {
-  margin: 0 0 8px;
+  margin: 0 0 2px;
   font-size: 0.95rem;
   font-weight: 600;
 }
@@ -36,27 +147,37 @@ h2 {
 section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   padding-top: 16px;
-  border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  border-top: 1px solid var(--border);
+}
+
+[hidden] {
+  display: none !important;
 }
 
 .drop-zone {
-  padding: 20px 12px;
+  padding: 26px 14px;
   text-align: center;
-  font-size: 0.875rem;
-  border: 1px dashed color-mix(in srgb, currentColor 35%, transparent);
-  border-radius: 4px;
+  font-size: 0.95rem;
+  color: var(--muted);
+  background: var(--input-bg);
+  border: 1.5px dashed var(--border);
+  border-radius: 8px;
   cursor: pointer;
   user-select: none;
-  opacity: 0.85;
+  touch-action: manipulation;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
 }
 
 .drop-zone:hover,
+.drop-zone:focus-visible,
 .drop-zone.drag-over {
-  opacity: 1;
-  background: color-mix(in srgb, currentColor 8%, transparent);
+  color: var(--fg);
+  background: var(--btn-bg-hover);
   border-style: solid;
+  border-color: var(--link);
+  outline: none;
 }
 
 .drop-zone.disabled {
@@ -69,13 +190,15 @@ section {
   gap: 8px;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 10px;
-  font-size: 0.875rem;
-  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
-  border-radius: 4px;
+  padding: 8px 10px;
+  font-size: 0.9rem;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
 }
 
 .file-row span {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -83,15 +206,24 @@ section {
 
 textarea,
 input[type='text'],
-input[type='url'] {
+input[type='url'],
+input[type='number'] {
   width: 100%;
-  padding: 8px 10px;
+  min-height: 44px;
+  padding: 10px 12px;
   font: inherit;
-  font-size: 0.9rem;
-  color: inherit;
-  background: transparent;
-  border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
-  border-radius: 4px;
+  font-size: 16px; /* Prevents iOS Safari auto-zoom on focus */
+  color: var(--fg);
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+textarea:focus,
+input:focus {
+  outline: 2px solid color-mix(in srgb, var(--link) 65%, transparent);
+  outline-offset: 0;
+  border-color: var(--link);
 }
 
 textarea {
@@ -101,21 +233,27 @@ textarea {
 
 button,
 .button-link {
-  display: inline-block;
-  padding: 6px 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 8px 14px;
   font: inherit;
-  font-size: 0.875rem;
+  font-size: 0.92rem;
+  font-weight: 500;
   text-decoration: none;
   cursor: pointer;
-  border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
-  border-radius: 4px;
-  background: color-mix(in srgb, currentColor 6%, transparent);
-  color: inherit;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--btn-bg);
+  color: var(--fg);
+  touch-action: manipulation;
+  flex-shrink: 0;
 }
 
 button:hover:not(:disabled),
 .button-link:hover {
-  background: color-mix(in srgb, currentColor 12%, transparent);
+  background: var(--btn-bg-hover);
 }
 
 button:disabled {
@@ -125,6 +263,7 @@ button:disabled {
 
 .row {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
 }
@@ -134,49 +273,83 @@ button:disabled {
   gap: 8px;
   align-items: center;
   padding: 8px 10px;
-  border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
-  border-radius: 4px;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
 }
 
 .code-row code {
   flex: 1;
+  min-width: 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 1rem;
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 
 .status {
   margin: 0;
-  font-size: 0.85rem;
-  opacity: 0.85;
-  min-height: 1.2em;
+  font-size: 0.875rem;
+  color: var(--muted);
+  min-height: 1.25em;
+  overflow-wrap: anywhere;
 }
 
 .status.error {
-  color: #c62828;
-  opacity: 1;
-}
-
-@media (prefers-color-scheme: dark) {
-  .status.error {
-    color: #ef5350;
-  }
+  color: var(--error);
 }
 
 details {
   padding-top: 16px;
-  border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  border-top: 1px solid var(--border);
   font-size: 0.875rem;
 }
 
 summary {
   cursor: pointer;
   font-weight: 500;
-  margin-bottom: 8px;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
 }
 
-details label {
-  display: block;
-  margin: 8px 0 4px;
-  opacity: 0.85;
+.settings-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.settings-fields label {
+  color: var(--muted);
+  font-size: 0.82rem;
+  margin-top: 4px;
+}
+
+.settings-note {
+  margin: 4px 0 0;
+  font-size: 0.78rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+  body {
+    padding-top: max(12px, env(safe-area-inset-top));
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+
+  main {
+    padding: 18px 14px;
+    gap: 16px;
+    border-radius: 10px;
+  }
+
+  .drop-zone {
+    padding: 22px 12px;
+  }
+
+  .row button,
+  .row .button-link {
+    flex: 1;
+  }
 }
