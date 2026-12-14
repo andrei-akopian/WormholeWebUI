@@ -344,9 +344,9 @@ receiveBtn.addEventListener('click', () => {
 });
 
 receiveCodeInput.addEventListener('keydown', (ev) => {
-  if (ev.key === 'Enter') {
-    void startReceive();
-  }
+  if (ev.key !== 'Enter' || ev.isComposing) return;
+  ev.preventDefault();
+  void startReceive();
 });
 
 receiveCancelBtn.addEventListener('click', () => {
