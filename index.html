@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Magic Wormhole</title>
+  </head>
+  <body>
+    <main>
+      <h1>Magic Wormhole</h1>
+
+      <section aria-labelledby="send-heading">
+        <h2 id="send-heading">Send</h2>
+        <div id="drop-zone" class="drop-zone" role="button" tabindex="0">
+          <span id="drop-label">Drop file here or click to select</span>
+          <input id="file-input" type="file" hidden />
+        </div>
+        <div id="selected-file-row" class="file-row" hidden>
+          <span id="selected-file-info"></span>
+          <button id="clear-file-btn" type="button">Clear</button>
+        </div>
+        <textarea id="send-input" rows="4" placeholder="Message"></textarea>
+        <div class="row">
+          <button id="send-btn" type="button">Send</button>
+          <button id="send-cancel-btn" type="button" hidden>Cancel</button>
+        </div>
+        <div id="send-code-row" class="code-row" hidden>
+          <code id="send-code"></code>
+          <button id="send-copy-btn" type="button">Copy</button>
+        </div>
+        <p id="send-status" class="status" role="status" aria-live="polite"></p>
+      </section>
+
+      <section aria-labelledby="receive-heading">
+        <h2 id="receive-heading">Receive</h2>
+        <input id="receive-code" type="text" placeholder="Code (e.g. 7-crossword-eclipse)" autocomplete="off" spellcheck="false" />
+        <div class="row">
+          <button id="receive-btn" type="button">Receive</button>
+          <button id="receive-cancel-btn" type="button" hidden>Cancel</button>
+        </div>
+        <div id="receive-result-box" hidden>
+          <textarea id="receive-output" rows="4" readonly></textarea>
+          <div class="row">
+            <button id="receive-copy-btn" type="button">Copy</button>
+          </div>
+        </div>
+        <div id="receive-file-box" class="file-row" hidden>
+          <span id="receive-file-info"></span>
+          <a id="receive-download-link" class="button-link" download>Download</a>
+        </div>
+        <p id="receive-status" class="status" role="status" aria-live="polite"></p>
+      </section>
+
+      <details>
+        <summary>Relay</summary>
+        <label for="mailbox-url">Mailbox WebSocket URL</label>
+        <input id="mailbox-url" type="url" autocomplete="off" spellcheck="false" />
+        <label for="transit-url">Transit Relay WebSocket URL</label>
+        <input id="transit-url" type="url" autocomplete="off" spellcheck="false" />
+        <label for="app-id">App ID</label>
+        <input id="app-id" type="text" autocomplete="off" spellcheck="false" />
+      </details>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
